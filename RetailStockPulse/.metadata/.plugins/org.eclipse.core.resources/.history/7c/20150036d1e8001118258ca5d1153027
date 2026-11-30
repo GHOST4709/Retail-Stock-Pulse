@@ -1,0 +1,5 @@
+package Alert;
+
+public class InventoryAlert {
+
+}

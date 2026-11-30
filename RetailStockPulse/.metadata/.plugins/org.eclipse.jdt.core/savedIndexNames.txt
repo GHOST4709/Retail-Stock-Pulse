@@ -1,0 +1,5 @@
+INDEX VERSION 1.134+G:\RetailStockPulse-Eclipse-Project\RetailStockPulse\.metadata\.plugins\org.eclipse.jdt.core
+452925926.index
+802182192.index
+3574380622.index
+1865797976.index
