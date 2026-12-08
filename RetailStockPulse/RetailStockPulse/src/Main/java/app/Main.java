@@ -28,8 +28,8 @@ public class Main {
             Main application = new Main(scanner, inventoryService);
             application.run();
         } catch (SQLException exception) {
-            System.out.println("Could not connect to the database: " + exception.getMessage());
-            System.out.println("Check that MySQL is running and database/schema.sql has been executed.");
+            System.out.println("Database startup failed: " + exception.getMessage());
+            System.out.println("The default database is local H2. For MySQL, set DB_URL, DB_USER, and DB_PASSWORD, then run database/schema-mysql.sql.");
         }
     }
 
@@ -82,7 +82,7 @@ public class Main {
         System.out.println("\n===== ADD PRODUCT =====");
         List<Category> categories = inventoryService.getAllCategories();
         if (categories.isEmpty()) {
-            System.out.println("No categories found. Add categories to the category table in MySQL first.");
+            System.out.println("No categories found. Add categories to the database and try again.");
             return;
         }
 

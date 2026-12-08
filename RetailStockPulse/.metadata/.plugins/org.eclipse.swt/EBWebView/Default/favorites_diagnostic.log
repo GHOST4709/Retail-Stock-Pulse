@@ -137,3 +137,13 @@
 2026-11-30 06:09:13.634: [INFO] BookmarksLoadDropped droppedNodes=0
 2026-11-30 06:09:13.634: [INFO] BookmarksSnapshot Startup total=0 bar=0 other=0 mobile=0 showBar=0 showBarNTP=1
 2026-11-30 06:09:16.403: [INFO] BookmarksSnapshot Shutdown total=0 bar=0 other=0 mobile=0 showBar=0 showBarNTP=1
+2026-12-08 05:23:17.141: [INFO] CurrentProfilePath: C:\Users\Abhishek Sharma\My Frist Project\STUFF\RetailStockPulse\.metadata\.plugins\org.eclipse.swt\EBWebView\Default
+2026-12-08 05:23:17.141: [INFO] Profiles total count: 1
+2026-12-08 05:23:17.141: [INFO] Profile: name=Profile 1 path=C:\Users\Abhishek Sharma\My Frist Project\STUFF\RetailStockPulse\.metadata\.plugins\org.eclipse.swt\EBWebView\Default lastActive=2026-11-25T16:35:40.234Z
+2026-12-08 05:23:17.141: [INFO] LastUsedProfileDir: C:\Users\Abhishek Sharma\My Frist Project\STUFF\RetailStockPulse\.metadata\.plugins\org.eclipse.swt\EBWebView\Default
+2026-12-08 05:23:17.141: [INFO] MostRecentlyActiveProfile: name=Profile 1 path=C:\Users\Abhishek Sharma\My Frist Project\STUFF\RetailStockPulse\.metadata\.plugins\org.eclipse.swt\EBWebView\Default lastActive=2026-11-25T16:35:40.234Z
+2026-12-08 05:23:17.141: [INFO] OnDoneLoading sync enabled: 0
+2026-12-08 05:23:17.141: [INFO] BookmarkModelLoaded, ids_reassigned: 0
+2026-12-08 05:23:17.141: [INFO] BookmarksLoadDropped droppedNodes=0
+2026-12-08 05:23:17.141: [INFO] BookmarksSnapshot Startup total=0 bar=0 other=0 mobile=0 showBar=0 showBarNTP=1
+2026-12-08 05:26:00.696: [INFO] BookmarksSnapshot Shutdown total=0 bar=0 other=0 mobile=0 showBar=0 showBarNTP=1
