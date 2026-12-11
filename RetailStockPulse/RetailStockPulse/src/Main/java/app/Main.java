@@ -1,25 +1,34 @@
 package app;
 
+import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Path;
 import java.sql.SQLException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Scanner;
 
+import database.ProductDAO;
 import database.TransactionDAO;
 import exception.InsufficientStockException;
 import exception.ProductNotFoundException;
 import model.Category;
 import model.Product;
+import service.InventoryCsvExportService;
 import service.InventoryService;
 import service.ReportService;
 public class Main {
     private final Scanner scanner;
     private final InventoryService inventoryService;
     private final ReportService reportService;
+    private final InventoryCsvExportService csvExportService;
 
     private Main(Scanner scanner, InventoryService inventoryService) {
         this.scanner = scanner;
         this.inventoryService = inventoryService;
         this.reportService = new ReportService(inventoryService, new TransactionDAO());
+        this.csvExportService = new InventoryCsvExportService(new ProductDAO());
     }
 
     public static void main(String[] args) {
@@ -47,16 +56,22 @@ public class Main {
                     case 4 -> recordSale();
                     case 5 -> showLowStockProducts();
                     case 6 -> showReportsMenu();
-                    case 7 -> {
+                    case 7 -> exportInventoryCsv();
+                    case 8 -> {
                         running = false;
                         System.out.println("Thank you for using Retail Stock Pulse.");
                     }
-                    default -> System.out.println("Invalid choice. Please enter a number from 1 to 7.");
+                    default -> System.out.println("Invalid choice. Please enter a number from 1 to 8.");
                 }
             } catch (ProductNotFoundException | InsufficientStockException exception) {
                 System.out.println("Operation failed: " + exception.getMessage());
             } catch (SQLException exception) {
                 System.out.println("Database error: " + exception.getMessage());
+            } catch (FileAlreadyExistsException exception) {
+                System.out.println("That CSV file already exists. Choose a different path: "
+                        + exception.getFile());
+            } catch (IOException exception) {
+                System.out.println("CSV export failed: " + exception.getMessage());
             } catch (IllegalArgumentException exception) {
                 System.out.println("Invalid input: " + exception.getMessage());
             }
@@ -75,7 +90,22 @@ public class Main {
         System.out.println("4. Record sale");
         System.out.println("5. Low-stock products");
         System.out.println("6. Reports");
-        System.out.println("7. Exit");
+        System.out.println("7. Export inventory to CSV");
+        System.out.println("8. Exit");
+    }
+
+    private void exportInventoryCsv() throws SQLException, IOException {
+        System.out.println("\n===== EXPORT INVENTORY TO CSV =====");
+        String defaultFileName = "retail-inventory-" + LocalDateTime.now()
+                .format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS")) + ".csv";
+        System.out.printf("Enter file path, or press Enter for %s: ", defaultFileName);
+        String enteredPath = scanner.nextLine().trim();
+        Path outputPath = Path.of(enteredPath.isEmpty() ? defaultFileName : enteredPath)
+                .toAbsolutePath()
+                .normalize();
+
+        int exportedProducts = csvExportService.exportInventory(outputPath);
+        System.out.printf("Exported %d products to %s%n", exportedProducts, outputPath);
     }
 
     private void addProduct() throws SQLException {
