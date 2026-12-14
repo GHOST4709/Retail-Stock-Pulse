@@ -1,3 +1,4 @@
+
 package app;
 
 import java.io.IOException;
@@ -18,227 +19,347 @@ import model.Product;
 import service.InventoryCsvExportService;
 import service.InventoryService;
 import service.ReportService;
-public class Main {
-    private final Scanner scanner;
-    private final InventoryService inventoryService;
-    private final ReportService reportService;
-    private final InventoryCsvExportService csvExportService;
 
-    private Main(Scanner scanner, InventoryService inventoryService) {
+public class Main {
+
+    private Scanner scanner;
+    private InventoryService inventoryService;
+    private ReportService reportService;
+    private InventoryCsvExportService csvExportService;
+
+    public Main(Scanner scanner, InventoryService inventoryService) {
         this.scanner = scanner;
         this.inventoryService = inventoryService;
-        this.reportService = new ReportService(inventoryService, new TransactionDAO());
-        this.csvExportService = new InventoryCsvExportService(new ProductDAO());
+
+        reportService = new ReportService(inventoryService, new TransactionDAO());
+        csvExportService = new InventoryCsvExportService(new ProductDAO());
     }
 
     public static void main(String[] args) {
-        try (Scanner scanner = new Scanner(System.in)) {
+
+        try {
+            Scanner scanner = new Scanner(System.in);
+
             InventoryService inventoryService = new InventoryService();
-            Main application = new Main(scanner, inventoryService);
-            application.run();
-        } catch (SQLException exception) {
-            System.out.println("Database startup failed: " + exception.getMessage());
-            System.out.println("The default database is local H2. For MySQL, set DB_URL, DB_USER, and DB_PASSWORD, then run database/schema-mysql.sql.");
+            Main app = new Main(scanner, inventoryService);
+
+            app.run();
+
+            scanner.close();
+
+        } catch (SQLException e) {
+            System.out.println("Database error: " + e.getMessage());
         }
     }
 
+    // MAIN MENU
     private void run() {
+
         boolean running = true;
+
         while (running) {
-            printMainMenu();
-            int choice = readInt("Enter your choice: ");
+
+            System.out.println("\n===== RETAIL STOCK PULSE =====");
+            System.out.println("1. Add Product");
+            System.out.println("2. View All Products");
+            System.out.println("3. Record Purchase");
+            System.out.println("4. Record Sale");
+            System.out.println("5. Low Stock Products");
+            System.out.println("6. Reports");
+            System.out.println("7. Export CSV");
+            System.out.println("8. Exit");
+
+            int choice = readInt("Enter choice: ");
 
             try {
+
                 switch (choice) {
-                    case 1 -> addProduct();
-                    case 2 -> viewAllProducts();
-                    case 3 -> recordPurchaseReceipt();
-                    case 4 -> recordSale();
-                    case 5 -> showLowStockProducts();
-                    case 6 -> showReportsMenu();
-                    case 7 -> exportInventoryCsv();
-                    case 8 -> {
+
+                    case 1:
+                        addProduct();
+                        break;
+
+                    case 2:
+                        viewAllProducts();
+                        break;
+
+                    case 3:
+                        recordPurchaseReceipt();
+                        break;
+
+                    case 4:
+                        recordSale();
+                        break;
+
+                    case 5:
+                        showLowStockProducts();
+                        break;
+
+                    case 6:
+                        showReportsMenu();
+                        break;
+
+                    case 7:
+                        exportInventoryCsv();
+                        break;
+
+                    case 8:
                         running = false;
                         System.out.println("Thank you for using Retail Stock Pulse.");
-                    }
-                    default -> System.out.println("Invalid choice. Please enter a number from 1 to 8.");
-                }
-            } catch (ProductNotFoundException | InsufficientStockException exception) {
-                System.out.println("Operation failed: " + exception.getMessage());
-            } catch (SQLException exception) {
-                System.out.println("Database error: " + exception.getMessage());
-            } catch (FileAlreadyExistsException exception) {
-                System.out.println("That CSV file already exists. Choose a different path: "
-                        + exception.getFile());
-            } catch (IOException exception) {
-                System.out.println("CSV export failed: " + exception.getMessage());
-            } catch (IllegalArgumentException exception) {
-                System.out.println("Invalid input: " + exception.getMessage());
-            }
+                        break;
 
-            if (running) {
-                System.out.println();
+                    default:
+                        System.out.println("Invalid choice!");
+                }
+
+            } catch (ProductNotFoundException | InsufficientStockException e) {
+                System.out.println("Operation failed: " + e.getMessage());
+
+            } catch (SQLException e) {
+                System.out.println("Database error: " + e.getMessage());
+
+            } catch (FileAlreadyExistsException e) {
+                System.out.println("File already exists: " + e.getFile());
+
+            } catch (IOException e) {
+                System.out.println("CSV export failed: " + e.getMessage());
+
+            } catch (IllegalArgumentException e) {
+                System.out.println("Invalid input: " + e.getMessage());
             }
         }
     }
 
-    private void printMainMenu() {
-        System.out.println("===== RETAIL STOCK PULSE =====");
-        System.out.println("1. Add product");
-        System.out.println("2. View all products");
-        System.out.println("3. Record purchase receipt");
-        System.out.println("4. Record sale");
-        System.out.println("5. Low-stock products");
-        System.out.println("6. Reports");
-        System.out.println("7. Export inventory to CSV");
-        System.out.println("8. Exit");
-    }
-
-    private void exportInventoryCsv() throws SQLException, IOException {
-        System.out.println("\n===== EXPORT INVENTORY TO CSV =====");
-        String defaultFileName = "retail-inventory-" + LocalDateTime.now()
-                .format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS")) + ".csv";
-        System.out.printf("Enter file path, or press Enter for %s: ", defaultFileName);
-        String enteredPath = scanner.nextLine().trim();
-        Path outputPath = Path.of(enteredPath.isEmpty() ? defaultFileName : enteredPath)
-                .toAbsolutePath()
-                .normalize();
-
-        int exportedProducts = csvExportService.exportInventory(outputPath);
-        System.out.printf("Exported %d products to %s%n", exportedProducts, outputPath);
-    }
-
+    // ADD PRODUCT
     private void addProduct() throws SQLException {
-        System.out.println("\n===== ADD PRODUCT =====");
+
         List<Category> categories = inventoryService.getAllCategories();
+
         if (categories.isEmpty()) {
-            System.out.println("No categories found. Add categories to the database and try again.");
+            System.out.println("No categories available.");
             return;
         }
 
-        System.out.println("Available categories:");
-        categories.forEach(category -> System.out.printf("%d. %s%n",
-                category.getCategoryId(), category.getCategoryName()));
+        System.out.println("\nAvailable Categories:");
+
+        for (Category c : categories) {
+            System.out.println(c.getCategoryId() + ". " + c.getCategoryName());
+        }
 
         String sku = readText("Enter SKU: ");
-        String productName = readText("Enter product name: ");
+        String name = readText("Enter product name: ");
         int categoryId = readInt("Enter category ID: ");
-        Category selectedCategory = categories.stream()
-                .filter(category -> category.getCategoryId() == categoryId)
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Please enter an ID from the category list."));
-        double sellingPrice = readDouble("Enter selling price: ");
+
+        Category selectedCategory = null;
+
+        for (Category c : categories) {
+            if (c.getCategoryId() == categoryId) {
+                selectedCategory = c;
+                break;
+            }
+        }
+
+        if (selectedCategory == null) {
+            throw new IllegalArgumentException("Invalid category ID.");
+        }
+
+        double price = readDouble("Enter selling price: ");
         int reorderLevel = readInt("Enter reorder level: ");
 
-        inventoryService.addProduct(sku, productName, categoryId,
-                selectedCategory.getCategoryName(), sellingPrice, reorderLevel);
-        System.out.println("Product added successfully. Initial stock is 0.");
-        System.out.println("Use option 3 to record the first purchase and add stock.");
+        inventoryService.addProduct(
+            sku, name, categoryId,
+            selectedCategory.getCategoryName(),
+            price, reorderLevel
+        );
+
+        System.out.println("Product added successfully!");
+        System.out.println("Initial stock is 0.");
     }
 
+    // VIEW ALL PRODUCTS
     private void viewAllProducts() {
-        System.out.println("\n===== ALL PRODUCTS =====");
+
         List<Product> products = inventoryService.getAllProducts();
+
         if (products.isEmpty()) {
             System.out.println("No products found.");
             return;
         }
 
+        System.out.println("\n===== ALL PRODUCTS =====");
+
         System.out.printf("%-12s %-22s %-15s %12s %10s %14s%n",
-                "SKU", "Product", "Category", "Price", "Stock", "Reorder Level");
-        System.out.println("-".repeat(91));
-        products.forEach(product -> System.out.printf("%-12s %-22s %-15s %12.2f %10d %14d%n",
-                product.getSku(), product.getProductName(), product.getCategoryName(),
-                product.getSellingPrice(), product.getCurrentStock(), product.getReorderLevel()));
+                "SKU", "Product", "Category",
+                "Price", "Stock", "Reorder Level");
+
+        for (Product p : products) {
+
+            System.out.printf("%-12s %-22s %-15s %12.2f %10d %14d%n",
+                    p.getSku(),
+                    p.getProductName(),
+                    p.getCategoryName(),
+                    p.getSellingPrice(),
+                    p.getCurrentStock(),
+                    p.getReorderLevel());
+        }
     }
 
-    private void recordPurchaseReceipt() throws SQLException, ProductNotFoundException {
-        System.out.println("\n===== RECORD PURCHASE RECEIPT =====");
+    // RECORD PURCHASE
+    private void recordPurchaseReceipt()
+            throws SQLException, ProductNotFoundException {
+
         String sku = readText("Enter product SKU: ");
         int quantity = readInt("Enter received quantity: ");
-        int updatedStock = inventoryService.recordPurchase(sku, quantity);
-        System.out.println("Purchase receipt recorded successfully.");
-        System.out.println("Updated stock: " + updatedStock);
+
+        int stock = inventoryService.recordPurchase(sku, quantity);
+
+        System.out.println("Purchase recorded successfully!");
+        System.out.println("Updated stock: " + stock);
     }
 
-    private void recordSale() throws SQLException, ProductNotFoundException, InsufficientStockException {
-        System.out.println("\n===== RECORD SALE =====");
+    // RECORD SALE
+    private void recordSale()
+            throws SQLException, ProductNotFoundException,
+            InsufficientStockException {
+
         String sku = readText("Enter product SKU: ");
         int quantity = readInt("Enter sale quantity: ");
-        TransactionDAO.SaleOutcome outcome = inventoryService.recordSale(sku, quantity);
-        double totalAmount = quantity * outcome.getSellingPrice();
-        System.out.println("Sale recorded successfully.");
-        System.out.printf("Sale amount: ₹%.2f%n", totalAmount);
-        System.out.println("Remaining stock: " + outcome.getUpdatedStock());
+
+        TransactionDAO.SaleOutcome result =
+                inventoryService.recordSale(sku, quantity);
+
+        double amount = quantity * result.getSellingPrice();
+
+        System.out.println("Sale recorded successfully!");
+        System.out.printf("Sale amount: ₹%.2f%n", amount);
+        System.out.println("Remaining stock: " + result.getUpdatedStock());
     }
 
+    // LOW STOCK PRODUCTS
     private void showLowStockProducts() {
-        System.out.println("\n===== LOW-STOCK PRODUCTS =====");
-        List<Product> lowStockProducts = inventoryService.getLowStockProducts();
-        if (lowStockProducts.isEmpty()) {
+
+        List<Product> products = inventoryService.getLowStockProducts();
+
+        if (products.isEmpty()) {
             System.out.println("No low-stock products.");
             return;
         }
 
-        System.out.printf("%-12s %-22s %12s %15s%n",
-                "SKU", "Product", "Current Stock", "Reorder Level");
-        System.out.println("-".repeat(65));
-        lowStockProducts.forEach(product -> System.out.printf("%-12s %-22s %12d %15d%n",
-                product.getSku(), product.getProductName(),
-                product.getCurrentStock(), product.getReorderLevel()));
+        System.out.println("\n===== LOW STOCK PRODUCTS =====");
+
+        for (Product p : products) {
+
+            System.out.println(
+                "SKU: " + p.getSku()
+                + " | Product: " + p.getProductName()
+                + " | Stock: " + p.getCurrentStock()
+                + " | Reorder Level: " + p.getReorderLevel()
+            );
+        }
     }
 
+    // REPORTS MENU
     private void showReportsMenu() throws SQLException {
-        boolean reportsOpen = true;
-        while (reportsOpen) {
+
+        while (true) {
+
             System.out.println("\n===== REPORTS =====");
-            System.out.println("1. Category-wise stock valuation");
-            System.out.println("2. Fast-moving items");
-            System.out.println("3. Sales report");
-            System.out.println("4. Back to main menu");
-            int choice = readInt("Enter your choice: ");
+            System.out.println("1. Category-wise Stock Valuation");
+            System.out.println("2. Fast-moving Items");
+            System.out.println("3. Sales Report");
+            System.out.println("4. Back to Main Menu");
+
+            int choice = readInt("Enter choice: ");
 
             switch (choice) {
-                case 1 -> reportService.printCategoryWiseStockValuation();
-                case 2 -> reportService.printFastMovingItems();
-                case 3 -> reportService.printSalesReport();
-                case 4 -> reportsOpen = false;
-                default -> System.out.println("Invalid report choice.");
+
+                case 1:
+                    reportService.printCategoryWiseStockValuation();
+                    break;
+
+                case 2:
+                    reportService.printFastMovingItems();
+                    break;
+
+                case 3:
+                    reportService.printSalesReport();
+                    break;
+
+                case 4:
+                    return;
+
+                default:
+                    System.out.println("Invalid choice!");
             }
         }
     }
 
-    private String readText(String prompt) {
+    // EXPORT CSV
+    private void exportInventoryCsv() throws SQLException, IOException {
+
+        String fileName = "retail-inventory-" +
+                LocalDateTime.now().format(
+                    DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
+                ) + ".csv";
+
+        System.out.print("Enter file path (press Enter for default): ");
+
+        String path = scanner.nextLine().trim();
+
+        if (path.isEmpty()) {
+            path = fileName;
+        }
+
+        Path outputPath = Path.of(path).toAbsolutePath().normalize();
+
+        int count = csvExportService.exportInventory(outputPath);
+
+        System.out.println(count + " products exported successfully!");
+        System.out.println("Saved at: " + outputPath);
+    }
+
+    // TAKE STRING INPUT
+    private String readText(String message) {
+
         while (true) {
-            System.out.print(prompt);
-            String value = scanner.nextLine().trim();
-            if (!value.isEmpty()) {
-                return value;
+
+            System.out.print(message);
+            String input = scanner.nextLine().trim();
+
+            if (!input.isEmpty()) {
+                return input;
             }
-            System.out.println("This field cannot be empty.");
+
+            System.out.println("Input cannot be empty!");
         }
     }
 
-    private int readInt(String prompt) {
+    // TAKE INTEGER INPUT
+    private int readInt(String message) {
+
         while (true) {
-            System.out.print(prompt);
-            String value = scanner.nextLine().trim();
+
             try {
-                return Integer.parseInt(value);
-            } catch (NumberFormatException exception) {
-                System.out.println("Please enter a valid whole number.");
+                System.out.print(message);
+                return Integer.parseInt(scanner.nextLine().trim());
+
+            } catch (NumberFormatException e) {
+                System.out.println("Please enter a valid integer!");
             }
         }
     }
 
-    private double readDouble(String prompt) {
+    // TAKE DECIMAL INPUT
+    private double readDouble(String message) {
+
         while (true) {
-            System.out.print(prompt);
-            String value = scanner.nextLine().trim();
+
             try {
-                return Double.parseDouble(value);
-            } catch (NumberFormatException exception) {
-                System.out.println("Please enter a valid number.");
+                System.out.print(message);
+                return Double.parseDouble(scanner.nextLine().trim());
+
+            } catch (NumberFormatException e) {
+                System.out.println("Please enter a valid number!");
             }
         }
     }
