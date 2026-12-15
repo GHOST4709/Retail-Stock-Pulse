@@ -1,10 +1,7 @@
+
 package database;
 
-import java.sql.Connection;
-import java.sql.Date;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -15,139 +12,166 @@ import model.SaleTransaction;
 
 public class TransactionDAO {
 
-    /** Adds incoming stock and saves its receipt as one database transaction. */
+    // RECORD PURCHASE
     public int recordPurchase(PurchaseReceipt receipt)
             throws SQLException, ProductNotFoundException {
-        String lockSql = "SELECT current_stock FROM product WHERE sku = ? FOR UPDATE";
-        String updateSql = "UPDATE product SET current_stock = ? WHERE sku = ?";
-        String insertSql = "INSERT INTO purchase_receipt (sku, quantity, purchase_date) VALUES (?, ?, ?)";
 
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            connection.setAutoCommit(false);
+        try (Connection con = DatabaseConnection.getConnection()) {
+
+            con.setAutoCommit(false);
+
             try {
-                int currentStock;
-                try (PreparedStatement lockStatement = connection.prepareStatement(lockSql)) {
-                    lockStatement.setString(1, receipt.getSku());
-                    try (ResultSet resultSet = lockStatement.executeQuery()) {
-                        if (!resultSet.next()) {
-                            throw new ProductNotFoundException(receipt.getSku());
-                        }
-                        currentStock = resultSet.getInt("current_stock");
-                    }
+                String sql = "SELECT current_stock FROM product WHERE sku = ? FOR UPDATE";
+
+                PreparedStatement ps = con.prepareStatement(sql);
+                ps.setString(1, receipt.getSku());
+
+                ResultSet rs = ps.executeQuery();
+
+                if (!rs.next()) {
+                    throw new ProductNotFoundException(receipt.getSku());
                 }
 
-                int updatedStock = currentStock + receipt.getQuantity();
-                try (PreparedStatement updateStatement = connection.prepareStatement(updateSql)) {
-                    updateStatement.setInt(1, updatedStock);
-                    updateStatement.setString(2, receipt.getSku());
-                    updateStatement.executeUpdate();
-                }
+                int stock = rs.getInt("current_stock");
+                int newStock = stock + receipt.getQuantity();
 
-                try (PreparedStatement insertStatement = connection.prepareStatement(insertSql)) {
-                    insertStatement.setString(1, receipt.getSku());
-                    insertStatement.setInt(2, receipt.getQuantity());
-                    insertStatement.setDate(3, Date.valueOf(receipt.getPurchaseDate()));
-                    insertStatement.executeUpdate();
-                }
+                // Update stock
+                sql = "UPDATE product SET current_stock = ? WHERE sku = ?";
 
-                connection.commit();
-                return updatedStock;
-            } catch (SQLException | ProductNotFoundException | RuntimeException exception) {
-                connection.rollback();
-                throw exception;
+                ps = con.prepareStatement(sql);
+                ps.setInt(1, newStock);
+                ps.setString(2, receipt.getSku());
+                ps.executeUpdate();
+
+                // Save purchase record
+                sql = "INSERT INTO purchase_receipt (sku, quantity, purchase_date) VALUES (?, ?, ?)";
+
+                ps = con.prepareStatement(sql);
+                ps.setString(1, receipt.getSku());
+                ps.setInt(2, receipt.getQuantity());
+                ps.setDate(3, Date.valueOf(receipt.getPurchaseDate()));
+                ps.executeUpdate();
+
+                con.commit();
+
+                return newStock;
+
+            } catch (SQLException | ProductNotFoundException | RuntimeException e) {
+
+                con.rollback();
+                throw e;
             }
         }
     }
 
-    /**
-     * Checks stock, decreases it and records the sale atomically.
-     * The database price is used so the saved transaction reflects the actual product price.
-     */
+    // RECORD SALE
     public SaleOutcome recordSale(SaleTransaction sale)
             throws SQLException, ProductNotFoundException, InsufficientStockException {
-        String lockSql = "SELECT current_stock, selling_price FROM product WHERE sku = ? FOR UPDATE";
-        String updateSql = "UPDATE product SET current_stock = ? WHERE sku = ?";
-        String insertSql = "INSERT INTO sale_transaction (sku, quantity, selling_price, sale_date) " +
-                "VALUES (?, ?, ?, ?)";
 
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            connection.setAutoCommit(false);
+        try (Connection con = DatabaseConnection.getConnection()) {
+
+            con.setAutoCommit(false);
+
             try {
-                int currentStock;
-                double currentPrice;
-                try (PreparedStatement lockStatement = connection.prepareStatement(lockSql)) {
-                    lockStatement.setString(1, sale.getSku());
-                    try (ResultSet resultSet = lockStatement.executeQuery()) {
-                        if (!resultSet.next()) {
-                            throw new ProductNotFoundException(sale.getSku());
-                        }
-                        currentStock = resultSet.getInt("current_stock");
-                        currentPrice = resultSet.getDouble("selling_price");
-                    }
+                String sql = "SELECT current_stock, selling_price FROM product WHERE sku = ? FOR UPDATE";
+
+                PreparedStatement ps = con.prepareStatement(sql);
+                ps.setString(1, sale.getSku());
+
+                ResultSet rs = ps.executeQuery();
+
+                if (!rs.next()) {
+                    throw new ProductNotFoundException(sale.getSku());
                 }
 
-                if (sale.getQuantity() > currentStock) {
-                    throw new InsufficientStockException(currentStock, sale.getQuantity());
+                int stock = rs.getInt("current_stock");
+                double price = rs.getDouble("selling_price");
+
+                // Check available stock
+                if (sale.getQuantity() > stock) {
+                    throw new InsufficientStockException(stock, sale.getQuantity());
                 }
 
-                int updatedStock = currentStock - sale.getQuantity();
-                try (PreparedStatement updateStatement = connection.prepareStatement(updateSql)) {
-                    updateStatement.setInt(1, updatedStock);
-                    updateStatement.setString(2, sale.getSku());
-                    updateStatement.executeUpdate();
+                int newStock = stock - sale.getQuantity();
+
+                // Update stock
+                sql = "UPDATE product SET current_stock = ? WHERE sku = ?";
+
+                ps = con.prepareStatement(sql);
+                ps.setInt(1, newStock);
+                ps.setString(2, sale.getSku());
+                ps.executeUpdate();
+
+                // Save sale record
+                sql = "INSERT INTO sale_transaction (sku, quantity, selling_price, sale_date) VALUES (?, ?, ?, ?)";
+
+                ps = con.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
+
+                ps.setString(1, sale.getSku());
+                ps.setInt(2, sale.getQuantity());
+                ps.setDouble(3, price);
+                ps.setDate(4, Date.valueOf(sale.getSaleDate()));
+
+                ps.executeUpdate();
+
+                ResultSet keys = ps.getGeneratedKeys();
+
+                if (keys.next()) {
+                    sale.setSaleId(keys.getInt(1));
                 }
 
-                try (PreparedStatement insertStatement = connection.prepareStatement(insertSql,
-                        PreparedStatement.RETURN_GENERATED_KEYS)) {
-                    insertStatement.setString(1, sale.getSku());
-                    insertStatement.setInt(2, sale.getQuantity());
-                    insertStatement.setDouble(3, currentPrice);
-                    insertStatement.setDate(4, Date.valueOf(sale.getSaleDate()));
-                    insertStatement.executeUpdate();
+                con.commit();
 
-                    try (ResultSet keys = insertStatement.getGeneratedKeys()) {
-                        if (keys.next()) {
-                            sale.setSaleId(keys.getInt(1));
-                        }
-                    }
-                }
+                return new SaleOutcome(newStock, price);
 
-                connection.commit();
-                return new SaleOutcome(updatedStock, currentPrice);
-            } catch (SQLException | ProductNotFoundException | InsufficientStockException | RuntimeException exception) {
-                connection.rollback();
-                throw exception;
+            } catch (SQLException | ProductNotFoundException |
+                     InsufficientStockException | RuntimeException e) {
+
+                con.rollback();
+                throw e;
             }
         }
     }
 
+    // GET ALL SALES
     public List<SaleTransaction> getAllSales() throws SQLException {
-        String sql = "SELECT s.sale_id, s.sku, p.product_name, s.quantity, " +
-                "s.selling_price, s.sale_date " +
-                "FROM sale_transaction s JOIN product p ON s.sku = p.sku " +
-                "ORDER BY s.sale_date DESC, s.sale_id DESC";
 
         List<SaleTransaction> sales = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet resultSet = statement.executeQuery()) {
-            while (resultSet.next()) {
-            	SaleTransaction sale = new SaleTransaction(
-                        resultSet.getString("sku"),
-                        resultSet.getString("product_name"),
-                        resultSet.getInt("quantity"),
-                        resultSet.getDouble("selling_price"),
-                        resultSet.getDate("sale_date").toLocalDate());
-                sale.setSaleId(resultSet.getInt("sale_id"));
+
+        String sql = "SELECT s.sale_id, s.sku, p.product_name, " +
+                     "s.quantity, s.selling_price, s.sale_date " +
+                     "FROM sale_transaction s " +
+                     "JOIN product p ON s.sku = p.sku " +
+                     "ORDER BY s.sale_date DESC";
+
+        try (Connection con = DatabaseConnection.getConnection();
+             PreparedStatement ps = con.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+
+            while (rs.next()) {
+
+                SaleTransaction sale = new SaleTransaction(
+                    rs.getString("sku"),
+                    rs.getString("product_name"),
+                    rs.getInt("quantity"),
+                    rs.getDouble("selling_price"),
+                    rs.getDate("sale_date").toLocalDate()
+                );
+
+                sale.setSaleId(rs.getInt("sale_id"));
+
                 sales.add(sale);
             }
         }
+
         return sales;
     }
 
+    // STORE SALE RESULT
     public static class SaleOutcome {
-        private final int updatedStock;
-        private final double sellingPrice;
+
+        private int updatedStock;
+        private double sellingPrice;
 
         public SaleOutcome(int updatedStock, double sellingPrice) {
             this.updatedStock = updatedStock;

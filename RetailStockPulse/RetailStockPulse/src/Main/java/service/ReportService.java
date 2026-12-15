@@ -1,94 +1,172 @@
+
 package service;
 
 import java.sql.SQLException;
-import java.util.Comparator;
-import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.HashMap;
+import java.util.TreeMap;
 
 import database.TransactionDAO;
 import model.Product;
 import model.SaleTransaction;
 
 public class ReportService {
-    private final InventoryService inventoryService;
-    private final TransactionDAO transactionDAO;
 
-    public ReportService(InventoryService inventoryService, TransactionDAO transactionDAO) {
+    private InventoryService inventoryService;
+    private TransactionDAO transactionDAO;
+
+    public ReportService(InventoryService inventoryService,
+                         TransactionDAO transactionDAO) {
+
         this.inventoryService = inventoryService;
         this.transactionDAO = transactionDAO;
     }
 
+    // CATEGORY-WISE STOCK VALUATION
     public void printCategoryWiseStockValuation() {
-        List<Product> products = inventoryService.getAllProducts();
-        Map<String, Double> valueByCategory = new HashMap<>();
 
-        for (Product product : products) {
-            double productValue = product.getCurrentStock() * product.getSellingPrice();
-            valueByCategory.merge(product.getCategoryName(), productValue, Double::sum);
+        List<Product> products = inventoryService.getAllProducts();
+
+        // TreeMap automatically sorts categories by name
+        Map<String, Double> categoryValues = new TreeMap<>();
+
+        for (Product p : products) {
+
+            double value = p.getCurrentStock() * p.getSellingPrice();
+
+            double previousValue = 0;
+
+            if (categoryValues.containsKey(p.getCategoryName())) {
+                previousValue = categoryValues.get(p.getCategoryName());
+            }
+
+            categoryValues.put(p.getCategoryName(), previousValue + value);
         }
 
         System.out.println("\n===== CATEGORY-WISE STOCK VALUATION =====");
-        if (valueByCategory.isEmpty()) {
+
+        if (categoryValues.isEmpty()) {
             System.out.println("No products available.");
             return;
         }
 
-        valueByCategory.entrySet().stream()
-                .sorted(Map.Entry.comparingByKey())
-                .forEach(entry -> System.out.printf("%-20s : ₹%.2f%n",
-                        entry.getKey(), entry.getValue()));
+        double total = 0;
 
-        double grandTotal = valueByCategory.values().stream()
-                .mapToDouble(Double::doubleValue).sum();
-        System.out.printf("%-20s : ₹%.2f%n", "TOTAL", grandTotal);
-        System.out.println("Note: This is stock value at selling price, not profit.");
+        for (String category : categoryValues.keySet()) {
+
+            double value = categoryValues.get(category);
+
+            System.out.printf("%-20s : ₹%.2f%n", category, value);
+
+            total = total + value;
+        }
+
+        System.out.printf("%-20s : ₹%.2f%n", "TOTAL", total);
+
+        System.out.println("Note: Stock value at selling price, not profit.");
     }
 
+    // FAST-MOVING ITEMS (TOP 10)
     public void printFastMovingItems() throws SQLException {
-        List<SaleTransaction> sales = transactionDAO.getAllSales();
-        Map<String, Integer> quantitySoldBySku = new HashMap<>();
 
-        // Combine all sale rows for the same SKU.
-        sales.forEach(sale -> quantitySoldBySku.merge(
-                sale.getSku(), sale.getQuantity(), Integer::sum));
+        List<SaleTransaction> sales = transactionDAO.getAllSales();
+
+        Map<String, Integer> quantitySold = new HashMap<>();
+
+        // Calculate total quantity sold for each SKU
+        for (SaleTransaction sale : sales) {
+
+            String sku = sale.getSku();
+            int quantity = sale.getQuantity();
+
+            int previousQuantity = 0;
+
+            if (quantitySold.containsKey(sku)) {
+                previousQuantity = quantitySold.get(sku);
+            }
+
+            quantitySold.put(sku, previousQuantity + quantity);
+        }
 
         System.out.println("\n===== FAST-MOVING ITEMS =====");
-        if (quantitySoldBySku.isEmpty()) {
-            System.out.println("No sales have been recorded yet.");
+
+        if (quantitySold.isEmpty()) {
+            System.out.println("No sales recorded yet.");
             return;
         }
 
         Map<String, Product> products = InventoryService.getProductsBySku();
-        quantitySoldBySku.entrySet().stream()
-                .sorted(Map.Entry.<String, Integer>comparingByValue(Comparator.reverseOrder()))
-                .limit(10)
-                .forEach(entry -> {
-                    Product product = products.get(entry.getKey());
-                    String productName = product == null ? "Unknown product" : product.getProductName();
-                    System.out.printf("%-12s %-22s Quantity sold: %d%n",
-                            entry.getKey(), productName, entry.getValue());
-                });
+
+        // Convert map entries into a list for sorting
+        List<Map.Entry<String, Integer>> items =
+                new ArrayList<>(quantitySold.entrySet());
+
+        // Sort by quantity sold (highest first)
+        items.sort((a, b) -> Integer.compare(b.getValue(), a.getValue()));
+
+        // Display top 10 products
+        for (int i = 0; i < items.size() && i < 10; i++) {
+
+            String sku = items.get(i).getKey();
+            int quantity = items.get(i).getValue();
+
+            Product product = products.get(sku);
+
+            String name = "Unknown product";
+
+            if (product != null) {
+                name = product.getProductName();
+            }
+
+            System.out.printf(
+                "%-12s %-22s Quantity sold: %d%n",
+                sku, name, quantity
+            );
+        }
     }
 
+    // SALES REPORT
     public void printSalesReport() throws SQLException {
+
         List<SaleTransaction> sales = transactionDAO.getAllSales();
+
         System.out.println("\n===== SALES REPORT =====");
+
         if (sales.isEmpty()) {
-            System.out.println("No sales have been recorded yet.");
+            System.out.println("No sales recorded yet.");
             return;
         }
 
-        System.out.printf("%-7s %-10s %-20s %8s %12s %12s %-12s%n",
-                "Sale ID", "SKU", "Product", "Quantity", "Unit Price", "Amount", "Date");
+        System.out.printf(
+            "%-7s %-10s %-20s %8s %12s %12s %-12s%n",
+            "Sale ID", "SKU", "Product", "Quantity",
+            "Unit Price", "Amount", "Date"
+        );
+
         System.out.println("-".repeat(95));
 
-        sales.forEach(sale -> System.out.printf("%-7d %-10s %-20s %8d %12.2f %12.2f %-12s%n",
-                sale.getSaleId(), sale.getSku(), sale.getProductName(), sale.getQuantity(),
-                sale.getSellingPrice(), sale.getTotalAmount(), sale.getSaleDate()));
+        double totalSales = 0;
 
-        double totalSales = sales.stream().mapToDouble(SaleTransaction::getTotalAmount).sum();
+        for (SaleTransaction sale : sales) {
+
+            System.out.printf(
+                "%-7d %-10s %-20s %8d %12.2f %12.2f %-12s%n",
+                sale.getSaleId(),
+                sale.getSku(),
+                sale.getProductName(),
+                sale.getQuantity(),
+                sale.getSellingPrice(),
+                sale.getTotalAmount(),
+                sale.getSaleDate()
+            );
+
+            totalSales = totalSales + sale.getTotalAmount();
+        }
+
         System.out.println("-".repeat(95));
+
         System.out.printf("TOTAL SALES AMOUNT: ₹%.2f%n", totalSales);
     }
 }
